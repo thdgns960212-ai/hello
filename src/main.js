@@ -293,7 +293,7 @@ function gate(title, msg, form) {
 }
 function ungate() { $('#gate').hidden = true; $('#app').hidden = false; document.querySelector('.tabs').hidden = false }
 const askNick = () => new Promise(res => {
-  gate('여행에 참여하기', '함께 보는 사람들에게 보일 이름을 정해 주세요. 사진·정산에 이 이름이 표시돼요.', `<form id="nf"><label class="f">이름<input id="n_v" required maxlength="20" autocomplete="nickname" placeholder="예: 송훈"></label><button class="btn pri" type="submit">참여하기</button></form>`);
+  gate('여행에 참여하기', '함께 보는 사람들에게 보일 이름을 정해 주세요. 사진·정산에 이 이름이 표시돼요.', `<form id="nf"><label class="f">이름<input id="n_v" required maxlength="20" autocomplete="nickname" placeholder="예: 길동"></label><button class="btn pri" type="submit">참여하기</button></form>`);
   $('#n_v').focus(); $('#nf').onsubmit = e => { e.preventDefault(); const v = $('#n_v').value.trim(); if (v) res(v) }
 });
 
@@ -305,6 +305,7 @@ const askNick = () => new Promise(res => {
   const hp = new URLSearchParams(location.hash.slice(1)); const token = hp.get('k');
 
   let { data: { session } } = await sb.auth.getSession();
+  if (session) { const u = await sb.auth.getUser(); if (u.error && u.error.status && u.error.status < 500) { await sb.auth.signOut({ scope: 'local' }); session = null } }
   if (!session) {
     const r = await sb.auth.signInAnonymously();
     if (r.error) return gate('접속하지 못했어요', '잠시 후 다시 시도해 주세요. 계속 안 되면 링크를 보낸 사람에게 알려 주세요.');
