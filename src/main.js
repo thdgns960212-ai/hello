@@ -303,7 +303,6 @@ const askNick = () => new Promise(res => {
   if (!m || !UUID.test(m[1])) return gate('초대 링크로 접속해 주세요', '여행을 만든 사람에게 받은 링크로 들어오면 일정과 사진을 볼 수 있어요.');
   S.trip = m[1].toLowerCase();
   const hp = new URLSearchParams(location.hash.slice(1)); const token = hp.get('k');
-  if (token) history.replaceState(null, '', location.pathname + location.search + '#schedule');
 
   let { data: { session } } = await sb.auth.getSession();
   if (!session) {
@@ -317,6 +316,7 @@ const askNick = () => new Promise(res => {
     let r = await sb.rpc('join_trip', { p_trip: S.trip, p_token: token, p_nickname: null });
     if (r.error && /nickname_required/.test(r.error.message)) { const nick = await askNick(); r = await sb.rpc('join_trip', { p_trip: S.trip, p_token: token, p_nickname: nick }) }
     if (r.error) return gate('초대 링크가 올바르지 않아요', /invalid_invite/.test(r.error.message) ? '링크가 만료됐거나 잘못됐어요. 링크를 보낸 사람에게 새 링크를 받아 주세요.' : '잠시 후 다시 시도해 주세요.');
+    history.replaceState(null, '', location.pathname + location.search + '#schedule');
   }
   const { data: me } = await sb.from('trip_members').select('role,nickname').eq('trip_id', S.trip).eq('user_id', S.me).maybeSingle();
   if (!me) return gate('초대 링크로 접속해 주세요', '이 기기에서는 아직 이 여행에 참여하지 않았어요. 받은 초대 링크를 이 기기에서 한 번 열어 주세요.');
