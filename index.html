@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#13181e">
+<title>삿포로 연말 여행</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23d6202f' d='M12 1.8l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9l7.1-.6z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head><body>
+<header class="hero">
+<svg viewBox="0 0 400 132" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+ <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f14"/><stop offset="1" stop-color="#1d2733"/></linearGradient></defs>
+ <rect width="400" height="132" fill="url(#sk)"/>
+ <g fill="#25313e"><rect x="0" y="92" width="40" height="40"/><rect x="36" y="80" width="30" height="52"/><rect x="70" y="96" width="44" height="36"/><rect x="118" y="86" width="26" height="46"/><rect x="214" y="90" width="38" height="42"/><rect x="256" y="78" width="24" height="54"/><rect x="340" y="88" width="34" height="44"/><rect x="372" y="98" width="28" height="34"/></g>
+ <g fill="#ffd9a0" opacity=".55"><rect x="42" y="88" width="4" height="4"/><rect x="52" y="98" width="4" height="4"/><rect x="122" y="94" width="4" height="4"/><rect x="262" y="88" width="4" height="4"/><rect x="346" y="96" width="4" height="4"/></g>
+ <g stroke="#cfd8e2" stroke-width="1.4" fill="none"><path d="M296 128 L306 46 L314 46 L324 128"/><path d="M300 110 L320 110 M302 92 L318 92 M304 74 L316 74 M305 60 L315 60"/><path d="M300 110 L318 92 M320 110 L302 92 M302 92 L316 74 M318 92 L304 74"/><path d="M310 46 V18"/></g>
+ <rect x="303" y="56" width="14" height="8" rx="1" fill="#d6202f"/>
+ <path d="M0 122 Q100 112 200 120 T400 116 V132 H0Z" fill="#f4f7fa"/>
+ <g fill="#fff"><circle class="flake" cx="30" cy="10" r="1.6"/><circle class="flake" cx="90" cy="30" r="1.2" style="animation-delay:-3s"/><circle class="flake" cx="160" cy="5" r="1.8" style="animation-delay:-6s"/><circle class="flake" cx="230" cy="20" r="1.3" style="animation-delay:-1.5s"/><circle class="flake" cx="270" cy="0" r="1.6" style="animation-delay:-4.5s"/><circle class="flake" cx="350" cy="15" r="1.2" style="animation-delay:-7.5s"/><circle class="flake" cx="385" cy="35" r="1.5" style="animation-delay:-2s"/></g>
+</svg>
+<div class="ht"><h1><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#d6202f" d="M12 1.8l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9l7.1-.6z"/></svg>삿포로 연말 여행</h1><p>12/31(목) – 1/5(화) · 5박 6일 · 4명</p></div>
+<span id="dd" class="dd" hidden></span>
+</header>
+<div id="gate" class="gate" hidden></div>
+<main id="app">
+ <section id="v-schedule" class="view">
+  <nav id="strip" class="strip" aria-label="날짜 선택"></nav>
+  <div id="dayhead" class="dayhead"></div>
+  <div id="items"><p class="empty">일정을 불러오는 중…</p></div>
+ </section>
+ <section id="v-gallery" class="view" hidden><div id="gallery"></div></section>
+ <section id="v-money" class="view" hidden><div id="money"></div></section>
+ <section id="v-packing" class="view" hidden><div id="pack"></div></section>
+ <section id="v-booking" class="view" hidden><div id="book"></div></section>
+</main>
+<nav class="tabs" aria-label="메뉴">
+ <button data-act="tab" data-t="schedule">일정</button><button data-act="tab" data-t="gallery">사진</button><button data-act="tab" data-t="money">정산</button><button data-act="tab" data-t="packing">준비물</button><button data-act="tab" data-t="booking">예약</button>
+</nav>
+<div id="sheet" class="sheet" hidden><div class="sh-in" role="dialog" aria-modal="true"><button class="x" data-act="close" aria-label="닫기">×</button><div id="sheetBody"></div></div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
