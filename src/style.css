@@ -12,8 +12,8 @@ a{color:var(--sea)}
 .hero{position:relative;background:var(--night);color:#fff;overflow:hidden}
 .hero>svg{display:block;width:100%;height:132px}
 .ht h1 svg{flex:none}
-.ht{position:absolute;left:0;right:0;top:0;padding:18px max(5vw,16px);max-width:760px;margin:auto}
-.ht h1{margin:0;font-size:30px;font-weight:900;line-height:1.05;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.ht{position:absolute;left:0;right:0;top:0;padding:18px calc(max(5vw,16px) + 78px) 18px max(5vw,16px);max-width:760px;margin:auto}
+.ht h1{margin:0;font-size:clamp(21px,6vw,30px);font-weight:900;line-height:1.05;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
 .ht p{margin:6px 0 0;color:#c9d2db;font-size:14px}
 .dd{position:absolute;right:max(5vw,16px);top:20px;background:var(--red);color:#fff;font-weight:700;font-size:14px;padding:4px 10px;border-radius:999px}
 .flake{animation:fall 9s linear infinite}
