@@ -49,6 +49,11 @@ async function fetchAll() {
     // 오늘~모레는 단기예보(지방별 상세 문장)가 더 정확해서 덮어씀
     const s = jma.value[0].timeSeries[0], ish = s.areas.find(a => a.area.name === '石狩地方') || s.areas[0];
     s.timeDefines.forEach((t, i) => { const day = t.slice(0, 10); if (out.days[day]) out.days[day] = { ...out.days[day], ...jmaLabel(ish.weatherCodes[i]), src: 'jma' } });
+    // 주간예보에 비어 있는 내일 기온·강수확률은 단기예보로 채움
+    const pp = jma.value[0].timeSeries[1], pa = pp && (pp.areas.find(a => a.area.name === '石狩地方') || pp.areas[0]);
+    if (pa) pp.timeDefines.forEach((t, i) => { const d = out.days[t.slice(0, 10)], v = num(pa.pops[i]); if (d && v != null && (d.pop == null || d._sp)) { d.pop = Math.max(d._sp ? d.pop : 0, v); d._sp = 1 } });
+    const tt = jma.value[0].timeSeries[2], ta = tt && (tt.areas.find(a => a.area.name === '札幌') || tt.areas[0]);
+    if (ta) tt.timeDefines.forEach((t, i) => { const d = out.days[t.slice(0, 10)], v = num(ta.temps[i]); if (!d || v == null) return; if (t.slice(11, 13) === '00') { if (d.min == null) d.min = v } else if (d.max == null) d.max = v });
   }
   if (!Object.keys(out.days).length) throw new Error('no data');
   return out;
