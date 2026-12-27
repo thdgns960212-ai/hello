@@ -15,7 +15,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const S = { trip: null, role: null, allowUploads: true, items: [], bookings: [], packing: [], photos: [], expenses: [], memberRows: [], checks: {}, urls: {}, me: null, owner: false, canWrite: false, ready: false, day: 1, tab: 'schedule' };
+const S = { trip: null, role: null, allowUploads: true, items: [], bookings: [], packing: [], photos: [], expenses: [], receipts: [], moneyTab: 'calc', memberRows: [], checks: {}, urls: {}, me: null, owner: false, canWrite: false, ready: false, day: 1, tab: 'schedule' };
 try { S.day = Math.min(6, Math.max(1, +localStorage.getItem('sp-day') || 1)) } catch (e) { }
 const canUpload = () => S.canWrite && S.allowUploads;
 const nf = new Intl.NumberFormat('ko-KR');
@@ -72,21 +72,32 @@ function fillNames() { document.querySelectorAll('[data-uid]').forEach(e => e.te
 
 /* 데이터 모음 */
 const allPhotos = () => S.photos.map(p => ({ a: p.id, item: p.item_id, cap: p.caption || '', at: Date.parse(p.created_at), u: p.user_id, path: p.path }));
-const allExp = () => S.expenses.map(e => ({ eid: e.id, u: e.user_id, title: e.title, amount: +e.amount, cur: e.cur, day: e.day, split: e.split || [], at: Date.parse(e.created_at) }));
-const members = () => [...new Set([...S.memberRows.filter(r => r.role !== 'viewer').map(r => r.user_id), ...(S.canWrite && S.me ? [S.me] : []), ...allExp().map(e => e.u)])];
+// 정산은 '사람' 단위: 같은 이름으로 여러 기기에서 들어와도 한 사람으로 묶음
+const personOf = u => { const m = S.memberRows.find(r => r.user_id === u); return (m && m.nickname) || '동행자' };
+const myPerson = () => personOf(S.me);
+const personLabel = n => n + (S.me && n === myPerson() ? ' (나)' : '');
+const repUid = n => (n === myPerson() && S.me) || (S.memberRows.find(r => r.nickname === n) || {}).user_id;
+const allExp = () => S.expenses.map(e => ({ eid: e.id, u: e.user_id, title: e.title, amount: +e.amount, cur: e.cur, day: e.day, method: e.method || '현금', split: [...new Set((e.split || []).map(personOf))], at: Date.parse(e.created_at) }));
+const members = () => [...new Set([...S.memberRows.filter(r => r.role !== 'viewer').map(r => r.nickname), ...(S.canWrite && S.me ? [myPerson()] : []), ...allExp().map(e => personOf(e.u))])];
+const allReceipts = () => S.receipts.map(r => ({ a: r.id, u: r.user_id, exp: r.expense_id, cap: r.caption || '', at: Date.parse(r.created_at), path: r.path, bucket: 'receipts' }));
 
 /* 사진 주소 (비공개 버킷 → 서명 URL) */
 const pending = new Set();
 let urlTimer = null;
-function src(p) { const u = S.urls[p.path]; if (u && u.exp > Date.now()) return u.url; pending.add(p.path); clearTimeout(urlTimer); urlTimer = setTimeout(signUrls, 30); return '' }
+const ukey = p => (p.bucket || BUCKET) + ':' + p.path;
+function src(p) { const u = S.urls[ukey(p)]; if (u && u.exp > Date.now()) return u.url; pending.add(ukey(p)); clearTimeout(urlTimer); urlTimer = setTimeout(signUrls, 30); return '' }
 async function signUrls() {
-  const paths = [...pending]; pending.clear(); if (!paths.length || !sb) return;
-  const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
-  if (error || !data) return;
+  const keys = [...pending]; pending.clear(); if (!keys.length || !sb) return;
+  const byBucket = {}; keys.forEach(k => { const i = k.indexOf(':'); (byBucket[k.slice(0, i)] = byBucket[k.slice(0, i)] || []).push(k.slice(i + 1)) });
   const exp = Date.now() + 3300e3; let changed = false;
-  data.forEach(d => { if (d.signedUrl) { S.urls[d.path] = { url: d.signedUrl, exp }; changed = true } });
-  if (changed) { rSchedule(); rGallery(); fillNames(); const big = $('#sheetBody img.big[data-path]'); if (big && S.urls[big.dataset.path]) big.src = S.urls[big.dataset.path].url }
+  for (const [bk, paths] of Object.entries(byBucket)) {
+    const { data, error } = await sb.storage.from(bk).createSignedUrls(paths, 3600);
+    if (error || !data) continue;
+    data.forEach(d => { if (d.signedUrl) { S.urls[bk + ':' + d.path] = { url: d.signedUrl, exp }; changed = true } });
+  }
+  if (changed) { rSchedule(); rGallery(); rMoney(); fillNames(); const big = $('#sheetBody img.big[data-key]'); if (big && S.urls[big.dataset.key]) big.src = S.urls[big.dataset.key].url; const ts = document.querySelectorAll('#sheetBody .th[data-key]'); ts.forEach(t => { const u = S.urls[t.dataset.key]; if (u && !t.querySelector('img')) t.innerHTML = `<img src="${esc(u.url)}" alt="영수증" loading="lazy">` }) }
 }
+const rcThumb = p => { const s = src(p); return `<button class="th" data-act="rc" data-a="${esc(p.a)}" data-key="${esc(ukey(p))}" aria-label="영수증 보기">${s ? `<img src="${esc(s)}" alt="${esc(p.cap || '영수증')}" loading="lazy">` : ''}</button>` };
 const thumb = p => { const s = src(p); return `<button class="th" data-act="photo" data-a="${esc(p.a)}" aria-label="사진 보기">${s ? `<img src="${esc(s)}" alt="${esc(p.cap || '여행 사진')}" loading="lazy">` : ''}</button>` };
 
 
@@ -147,36 +158,82 @@ function rGallery() {
 /* 정산 */
 function settle(cur) {
   const ms = members(), bal = {}; ms.forEach(m => bal[m] = 0); let total = 0;
-  allExp().filter(e => e.cur === cur).forEach(e => { const sp = (Array.isArray(e.split) && e.split.length ? e.split : ms); const a = +e.amount || 0; if (!sp.length || a <= 0) return; total += a; bal[e.u] = (bal[e.u] || 0) + a; sp.forEach(m => bal[m] = (bal[m] || 0) - a / sp.length) });
+  allExp().filter(e => e.cur === cur).forEach(e => { const sp = (e.split.length ? e.split : ms); const a = +e.amount || 0; if (!sp.length || a <= 0) return; total += a; const payer = personOf(e.u); bal[payer] = (bal[payer] || 0) + a; sp.forEach(m => bal[m] = (bal[m] || 0) - a / sp.length) });
   const pos = [], neg = []; Object.entries(bal).forEach(([u, v]) => { if (v > 0.5) pos.push([u, v]); else if (v < -0.5) neg.push([u, -v]) }); pos.sort((a, b) => b[1] - a[1]); neg.sort((a, b) => b[1] - a[1]);
   const tr = []; let i = 0, j = 0; while (i < neg.length && j < pos.length) { const x = Math.min(neg[i][1], pos[j][1]); tr.push([neg[i][0], pos[j][0], x]); neg[i][1] -= x; pos[j][1] -= x; if (neg[i][1] < 0.5) i++; if (pos[j][1] < 0.5) j++ }
   return { bal, tr, total }
 }
 function rMoney() {
-  const ex = allExp().sort((a, b) => (b.at || 0) - (a.at || 0)); const curs = ['JPY', 'KRW'].filter(c => ex.some(e => e.cur === c));
-  let h = `<h2 class="sec">경비 정산</h2><p class="muted">각자 결제한 내역을 올리면 누가 누구에게 얼마를 보내면 되는지 계산해요. 내 내역만 고치거나 지울 수 있어요.</p>`;
+  const ex = allExp().sort((a, b) => (b.at || 0) - (a.at || 0)); const curs = ['JPY', 'KRW'].filter(c => ex.some(e => e.cur === c)); const rcs = allReceipts();
+  let h = `<h2 class="sec">경비 정산</h2><div class="seg" role="tablist"><button role="tab" data-act="mtab" data-t="calc" aria-selected="${S.moneyTab === 'calc'}">정산</button><button role="tab" data-act="mtab" data-t="rc" aria-selected="${S.moneyTab === 'rc'}">영수증·증빙 ${rcs.length ? `<span>${rcs.length}</span>` : ''}</button></div>`;
+  if (S.moneyTab === 'rc') { $('#money').innerHTML = h + rReceipts(rcs, ex); return }
+  h += `<p class="muted">각자 결제한 내역을 올리면 누가 누구에게 얼마를 보내면 되는지 계산해요. 같은 이름은 기기가 달라도 한 사람으로 계산해요. 내역은 입력한 기기에서만 고치거나 지울 수 있어요.</p>`;
+  const sumBy = (c, m) => ex.filter(e => e.cur === c && e.method === m).reduce((t, e) => t + (+e.amount || 0), 0);
   h += curs.length ? curs.map(c => {
-    const s = settle(c); return `<div class="box"><div class="muted">총 지출 (${c === 'JPY' ? '엔화' : '원화'})</div><div class="big-n">${money(s.total, c)}</div>
-  ${Object.entries(s.bal).map(([u, v]) => `<div class="tr"><span data-uid="${esc(u)}">…</span><span class="amt ${v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : ''}">${v > 0.5 ? '받을 돈 ' : v < -0.5 ? '낼 돈 ' : ''}${money(Math.abs(v), c)}</span></div>`).join('')}
-  ${s.tr.length ? `<div class="cat">보내면 끝</div>${s.tr.map(([a, b, x]) => `<div class="tr"><span><span data-uid="${esc(a)}">…</span> → <span data-uid="${esc(b)}">…</span></span><span class="amt">${money(x, c)}</span></div>`).join('')}` : '<p class="muted">정산할 금액이 없어요.</p>'}</div>`
+    const s = settle(c); return `<div class="box"><div class="muted">총 지출 (${c === 'JPY' ? '엔화' : '원화'})</div><div class="big-n">${money(s.total, c)}</div><div class="muted">💴 현금 ${money(sumBy(c, '현금'), c)} · 💳 카드 ${money(sumBy(c, '카드'), c)}</div>
+  ${Object.entries(s.bal).map(([u, v]) => `<div class="tr"><span>${esc(personLabel(u))}</span><span class="amt ${v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : ''}">${v > 0.5 ? '받을 돈 ' : v < -0.5 ? '낼 돈 ' : ''}${money(Math.abs(v), c)}</span></div>`).join('')}
+  ${s.tr.length ? `<div class="cat">보내면 끝</div>${s.tr.map(([a, b, x]) => `<div class="tr"><span>${esc(personLabel(a))} → ${esc(personLabel(b))}</span><span class="amt">${money(x, c)}</span></div>`).join('')}` : '<p class="muted">정산할 금액이 없어요.</p>'}</div>`
   }).join('') : `<p class="empty">${S.ready ? '아직 올린 지출이 없어요.' : '불러오는 중…'}</p>`;
   if (S.canWrite) h += `<button class="btn pri" data-act="newExp">+ 지출 추가</button>`;
-  if (ex.length) h += `<div class="cat">지출 내역</div>` + ex.map(e => `<button class="ex" data-act="exp" data-u="${esc(e.u)}" data-e="${esc(e.eid)}"><span>${esc(e.title)}</span><span class="amt">${money(+e.amount || 0, e.cur)}</span><small><span data-uid="${esc(e.u)}">…</span> 결제 · ${e.day ? 'DAY ' + esc(e.day) : ''} · ${(Array.isArray(e.split) && e.split.length) || members().length}명</small></button>`).join('');
+  if (ex.length) h += `<div class="cat">지출 내역</div>` + ex.map(e => { const n = rcs.filter(r => r.exp === e.eid).length; return `<button class="ex" data-act="exp" data-u="${esc(e.u)}" data-e="${esc(e.eid)}"><span>${esc(e.title)}</span><span class="amt">${money(+e.amount || 0, e.cur)}</span><small>${esc(personLabel(personOf(e.u)))} 결제 · ${e.method === '카드' ? '💳 카드' : '💴 현금'} · ${e.day ? 'DAY ' + esc(e.day) : ''} · ${e.split.length || members().length}명${n ? ` · 🧾 ${n}` : ''}</small></button>` }).join('');
   $('#money').innerHTML = h
 }
+function rReceipts(rcs, ex) {
+  let h = `<p class="muted">영수증 사진이나 결제 화면 스크린샷을 올려 두는 곳이에요. 지출 내역에 연결하면 그 내역에서도 바로 볼 수 있어요. 내가 올린 것만 지울 수 있어요.</p>`;
+  if (S.canWrite) h += `<button class="btn pri" data-act="newRc">+ 영수증·스크린샷 올리기</button>`;
+  if (!rcs.length) return h + `<p class="empty">${S.ready ? '아직 올린 영수증이 없어요.' : '불러오는 중…'}</p>`;
+  const groups = ex.map(e => [e, rcs.filter(r => r.exp === e.eid)]).filter(([, g]) => g.length);
+  const loose = rcs.filter(r => !r.exp || !ex.some(e => e.eid === r.exp));
+  for (const [e, g] of groups) h += `<div class="gday"><h3>${esc(e.title)}</h3><span>${money(+e.amount || 0, e.cur)} · ${e.method === '카드' ? '💳' : '💴'} · ${esc(personLabel(personOf(e.u)))}</span></div><div class="ph gal">${g.map(rcThumb).join('')}</div>`;
+  if (loose.length) h += `<div class="gday"><h3>지출 미연결</h3><span>${loose.length}장</span></div><div class="ph gal">${loose.map(rcThumb).join('')}</div>`;
+  return h
+}
+async function uploadReceipts(files, expId, cap) {
+  let n = 0;
+  for (const [k, f] of files.entries()) {
+    toast(`영수증 올리는 중… (${k + 1}/${files.length})`);
+    if (f.type && !OK_TYPES.includes(f.type)) { toast('이 형식은 올릴 수 없어요. JPG나 PNG로 올려 주세요'); continue }
+    let b = f; try { b = await shrink(f, 2560, .9) } catch (e) { }
+    const type = b.type || f.type || 'image/jpeg';
+    if (!OK_TYPES.includes(type)) { toast('이 형식은 올릴 수 없어요'); continue }
+    if (b.size > MAX_BYTES) { toast('파일이 너무 커요 (10MB 이하)'); continue }
+    const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' }[type];
+    const path = `${S.trip}/${S.me}/${crypto.randomUUID()}.${ext}`;
+    const up = await sb.storage.from('receipts').upload(path, b, { contentType: type, upsert: false });
+    if (up.error) { toast(errMsg(up.error)); continue }
+    const ins = await sb.from('receipts').insert({ trip_id: S.trip, user_id: S.me, expense_id: expId || null, path, caption: cap || null });
+    if (ins.error) { toast(errMsg(ins.error)); await sb.storage.from('receipts').remove([path]); continue }
+    n++
+  }
+  await load('receipts'); return n
+}
+function openRcUpload() {
+  const ex = allExp().sort((a, b) => (b.at || 0) - (a.at || 0));
+  sheet(`<h3>영수증·스크린샷 올리기</h3><form id="rf"><label class="f">사진 (여러 장 가능)<input type="file" id="r_f" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple required></label>
+ <label class="f">연결할 지출 (선택)<select id="r_e"><option value="">연결 안 함</option>${ex.map(e => `<option value="${esc(e.eid)}">${esc(e.title)} · ${money(+e.amount || 0, e.cur)} · ${esc(personOf(e.u))}</option>`).join('')}</select></label>
+ <label class="f">메모 (선택)<textarea id="r_c" rows="2" maxlength="300"></textarea></label><button class="btn pri" type="submit">올리기</button><p class="note">JPG·PNG·WebP·HEIC, 장당 10MB 이하. 글씨가 읽히도록 긴 변 2560px까지 유지해요.</p></form>`);
+  $('#rf').onsubmit = async e => { e.preventDefault(); const files = [...$('#r_f').files], exp = $('#r_e').value, cap = $('#r_c').value.trim(); closeSheet(); const n = await uploadReceipts(files, exp, cap); if (n) toast(`영수증 ${n}장을 올렸어요`) }
+}
+function openReceipt(a) {
+  const p = allReceipts().find(x => x.a === a); if (!p) return; const mine = p.u === S.me; const e = allExp().find(x => x.eid === p.exp);
+  sheet(`<img class="big" data-key="${esc(ukey(p))}"${src(p) ? ` src="${esc(src(p))}"` : ''} alt="${esc(p.cap || '영수증')}"><p class="cap">${esc(p.cap || '')}</p><p class="by">${esc(personLabel(personOf(p.u)))}${p.at ? ' · ' + esc(new Date(p.at).toLocaleDateString('ko-KR')) : ''}${e ? ' · ' + esc(e.title) + ' ' + money(+e.amount || 0, e.cur) : ' · 지출 미연결'}</p>${src(p) ? `<p class="pl"><a href="${esc(src(p))}" target="_blank" rel="noopener">원본 크게 보기 ↗</a></p>` : ''}${mine ? `<div class="row"><button class="btn danger" data-act="delRc" data-a="${esc(a)}">삭제</button></div>` : ''}`)
+}
+
 function openExp(e) {
-  const ms = members(); const v = e || { cur: 'JPY', day: S.day, split: ms };
+  const ms = members(); const v = e || { cur: 'JPY', day: S.day, split: ms, method: '카드' }; const rcs = e ? allReceipts().filter(r => r.exp === e.eid) : [];
   sheet(`<h3>지출 ${e ? '수정' : '추가'}</h3><form id="xf"><label class="f">항목<input id="x_t" required maxlength="100" value="${esc(v.title)}"></label>
  <div class="grid2"><label class="f">금액<input id="x_a" type="number" inputmode="numeric" min="1" step="1" required value="${esc(v.amount)}"></label><label class="f">통화<select id="x_c"><option value="JPY"${v.cur === 'JPY' ? ' selected' : ''}>엔 (¥)</option><option value="KRW"${v.cur === 'KRW' ? ' selected' : ''}>원 (₩)</option></select></label></div>
- <label class="f">날짜<select id="x_d">${DAYS.map(x => `<option value="${x.d}"${+v.day === x.d ? ' selected' : ''}>DAY ${x.d} · ${x.md}</option>`).join('')}</select></label>
- <div class="f">함께 쓴 사람<div class="chips">${ms.map(m => `<label><input type="checkbox" value="${esc(m)}"${(v.split || []).includes(m) ? ' checked' : ''}><span data-uid="${esc(m)}">…</span></label>`).join('')}</div></div>
+ <div class="grid2"><label class="f">결제 수단<select id="x_m"><option value="현금"${v.method === '현금' ? ' selected' : ''}>💴 현금</option><option value="카드"${v.method === '카드' ? ' selected' : ''}>💳 카드</option></select></label><label class="f">날짜<select id="x_d">${DAYS.map(x => `<option value="${x.d}"${+v.day === x.d ? ' selected' : ''}>DAY ${x.d} · ${x.md}</option>`).join('')}</select></label></div>
+ <div class="f">함께 쓴 사람<div class="chips">${ms.map(m => `<label><input type="checkbox" value="${esc(m)}"${(v.split || []).includes(m) ? ' checked' : ''}><span>${esc(personLabel(m))}</span></label>`).join('')}</div></div>
+ <div class="f">영수증·스크린샷 (선택)${rcs.length ? `<div class="ph">${rcs.map(rcThumb).join('')}</div>` : ''}<input type="file" id="x_r" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple></div>
  <div class="row"><button class="btn pri" type="submit">저장</button>${e ? `<button class="btn danger" type="button" data-act="delExp" data-e="${esc(e.eid)}">삭제</button>` : ''}</div></form>`);
   $('#xf').onsubmit = ev => {
     ev.preventDefault(); const split = [...document.querySelectorAll('#xf .chips input:checked')].map(x => x.value); if (!split.length) return toast('함께 쓴 사람을 한 명 이상 골라 주세요');
     const amount = Math.round(+$('#x_a').value || 0); if (amount <= 0) return toast('금액을 입력해 주세요');
-    const row = { trip_id: S.trip, id: e ? e.eid : rid('e'), user_id: S.me, title: $('#x_t').value.trim(), amount, cur: $('#x_c').value, day: +$('#x_d').value, split };
+    const row = { trip_id: S.trip, id: e ? e.eid : rid('e'), user_id: S.me, title: $('#x_t').value.trim(), amount, cur: $('#x_c').value, method: $('#x_m').value, day: +$('#x_d').value, split: split.map(repUid).filter(Boolean) };
+    const files = [...$('#x_r').files];
     closeSheet();
-    queue('exp', async () => { must(await sb.from('expenses').upsert(row)); await load('expenses') }).then(ok => ok && toast('저장했어요'))
+    queue('exp', async () => { must(await sb.from('expenses').upsert(row)); await load('expenses'); if (files.length) await uploadReceipts(files, row.id, '') }).then(ok => ok && toast(files.length ? '저장하고 영수증을 올렸어요' : '저장했어요'))
   }
 }
 function delExp(eid) { closeSheet(); queue('exp', async () => { must(await sb.from('expenses').delete().eq('trip_id', S.trip).eq('id', eid)); await load('expenses') }).then(ok => ok && toast('삭제했어요')) }
@@ -210,9 +267,9 @@ function showTab(t) {
 }
 
 /* 사진 */
-async function shrink(f) {
-  const bm = await createImageBitmap(f); const k = Math.min(1, 2048 / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
-  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('x')), 'image/jpeg', .85))
+async function shrink(f, maxSide = 2048, q = .85) {
+  const bm = await createImageBitmap(f); const k = Math.min(1, maxSide / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('x')), 'image/jpeg', q))
 }
 function openUpload(item) {
   sheet(`<h3>사진 올리기</h3><form id="uf"><label class="f">사진 (여러 장 가능)<input type="file" id="u_f" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple required></label><label class="f">설명 (선택)<textarea id="u_c" rows="2" maxlength="300"></textarea></label><button class="btn pri" type="submit">올리기</button><p class="note">JPG·PNG·WebP·HEIC, 장당 10MB 이하. 긴 변 2048px로 줄여서 올려요.</p></form>`);
@@ -239,7 +296,7 @@ async function doUpload(item, files, cap) {
 }
 function openPhoto(a) {
   const p = allPhotos().find(x => x.a === a); if (!p) return; const mine = p.u === S.me; const it = S.items.find(i => i.id === p.item);
-  sheet(`<img class="big" data-path="${esc(p.path)}"${src(p) ? ` src="${esc(src(p))}"` : ''} alt="${esc(p.cap || '여행 사진')}"><p class="cap">${esc(p.cap || '')}</p><p class="by"><span data-uid="${esc(p.u)}">…</span>${p.at ? ' · ' + esc(new Date(p.at).toLocaleDateString('ko-KR')) : ''}${it ? ' · ' + esc(it.title) : ''}</p>${mine ? `<div class="row"><button class="btn" data-act="capEdit" data-a="${esc(a)}">설명 수정</button><button class="btn danger" data-act="delPhoto" data-a="${esc(a)}">삭제</button></div>` : ''}`)
+  sheet(`<img class="big" data-key="${esc(ukey(p))}"${src(p) ? ` src="${esc(src(p))}"` : ''} alt="${esc(p.cap || '여행 사진')}"><p class="cap">${esc(p.cap || '')}</p><p class="by"><span data-uid="${esc(p.u)}">…</span>${p.at ? ' · ' + esc(new Date(p.at).toLocaleDateString('ko-KR')) : ''}${it ? ' · ' + esc(it.title) : ''}</p>${mine ? `<div class="row"><button class="btn" data-act="capEdit" data-a="${esc(a)}">설명 수정</button><button class="btn danger" data-act="delPhoto" data-a="${esc(a)}">삭제</button></div>` : ''}`)
 }
 
 /* 데이터 읽기 */
@@ -249,7 +306,8 @@ async function load(what) {
   const jobs = {
     items: () => doc('items', 'items'), bookings: () => doc('bookings', 'bookings'), packing: () => doc('packing_items', 'packing'),
     photos: async () => { const { data, error } = await sb.from('photos').select('id,user_id,item_id,path,caption,created_at').eq('trip_id', t); if (!error) S.photos = data || [] },
-    expenses: async () => { const { data, error } = await sb.from('expenses').select('id,user_id,title,amount,cur,day,split,created_at').eq('trip_id', t); if (!error) S.expenses = data || [] },
+    receipts: async () => { const { data, error } = await sb.from('receipts').select('id,user_id,expense_id,path,caption,created_at').eq('trip_id', t); if (!error) S.receipts = data || [] },
+    expenses: async () => { const { data, error } = await sb.from('expenses').select('id,user_id,title,amount,cur,method,day,split,created_at').eq('trip_id', t); if (!error) S.expenses = data || [] },
     members: async () => { const { data, error } = await sb.from('trip_members').select('user_id,role,nickname').eq('trip_id', t); if (!error) S.memberRows = data || [] },
     checks: async () => { const { data } = await sb.from('packing_checks').select('done').eq('trip_id', t).eq('user_id', S.me).maybeSingle(); S.checks = (data && data.done) || {} },
     trip: async () => { const { data } = await sb.from('trips').select('allow_uploads').eq('id', t).maybeSingle(); if (data) S.allowUploads = !!data.allow_uploads }
@@ -257,7 +315,7 @@ async function load(what) {
   await Promise.all((what ? [what] : Object.keys(jobs)).map(k => jobs[k]()));
   render()
 }
-const REALTIME = { items: 'items', bookings: 'bookings', packing_items: 'packing', photos: 'photos', expenses: 'expenses', trip_members: 'members', trips: 'trip' };
+const REALTIME = { items: 'items', bookings: 'bookings', packing_items: 'packing', photos: 'photos', expenses: 'expenses', receipts: 'receipts', trip_members: 'members', trips: 'trip' };
 const rtTimers = {};
 function subscribe() {
   let ch = sb.channel('trip-' + S.trip);
@@ -299,8 +357,16 @@ document.addEventListener('click', async ev => {
     const p = allPhotos().find(x => x.a === t.dataset.a && x.u === S.me); if (!p) return; closeSheet();
     queue('photos', async () => { const r = await sb.from('photos').delete().eq('id', p.a).select('id'); must(r); if (!r.data || !r.data.length) throw { code: '42501' }; await sb.storage.from(BUCKET).remove([p.path]); await load('photos') }).then(ok => ok && toast('사진을 삭제했어요')); return
   }
+  if (a === 'mtab') { S.moneyTab = t.dataset.t === 'rc' ? 'rc' : 'calc'; rMoney(); return }
+  if (a === 'newRc') return S.canWrite && openRcUpload();
+  if (a === 'rc') return openReceipt(t.dataset.a);
+  if (a === 'delRc') { sheet(`<h3>영수증을 삭제할까요?</h3><p>삭제하면 되돌릴 수 없어요.</p><div class="row"><button class="btn danger" data-act="delRcYes" data-a="${esc(t.dataset.a)}">삭제</button><button class="btn" data-act="close">취소</button></div>`); return }
+  if (a === 'delRcYes') {
+    const p = allReceipts().find(x => x.a === t.dataset.a && x.u === S.me); if (!p) return; closeSheet();
+    queue('rc', async () => { const r = await sb.from('receipts').delete().eq('id', p.a).select('id'); must(r); if (!r.data || !r.data.length) throw { code: '42501' }; await sb.storage.from('receipts').remove([p.path]); await load('receipts') }).then(ok => ok && toast('영수증을 삭제했어요')); return
+  }
   if (a === 'newExp') return S.canWrite && openExp(null);
-  if (a === 'exp') { const e = allExp().find(x => x.eid === t.dataset.e && x.u === t.dataset.u); if (e && e.u === S.me) openExp(e); else if (e) toast('다른 사람의 내역은 그 사람만 고칠 수 있어요'); return }
+  if (a === 'exp') { const e = allExp().find(x => x.eid === t.dataset.e && x.u === t.dataset.u); if (e && e.u === S.me) openExp(e); else if (e) toast(personOf(e.u) === myPerson() ? '이 내역은 처음 입력한 기기에서만 고칠 수 있어요' : '다른 사람의 내역은 그 사람만 고칠 수 있어요'); return }
   if (a === 'delExp') return delExp(t.dataset.e);
 });
 document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.parentNode && i.parentNode.classList) i.parentNode.classList.add('miss') }, true);

@@ -108,3 +108,9 @@ h2.sec{font-size:28px;font-weight:900;line-height:1.1;margin:22px 0 6px}
 .wxd small{font-size:11px;color:var(--mut)}
 .wxd:focus-visible{outline:3px solid var(--sea);outline-offset:1px}
 .wxn{margin:6px 2px 0;font-size:13px;color:var(--ink)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);border-radius:12px;padding:4px;margin:6px 0 10px}
+.seg button{min-height:40px;border:0;border-radius:9px;background:none;font-weight:700;font-size:15px;color:var(--mut);cursor:pointer}
+.seg button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.seg button span{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font-size:12px;line-height:20px;margin-left:4px}
+.seg button:focus-visible{outline:3px solid var(--sea);outline-offset:1px}
+.f input[type=file]{min-height:auto;padding:8px}
