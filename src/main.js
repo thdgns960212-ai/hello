@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { loadWeather, YAHOO_URL } from './weather.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL;
 const SB_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -6,7 +7,7 @@ const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY, { auth: { persistSess
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DAYS = [{ d: 1, md: '12/31', dow: '목', base: '삿포로 시내 숙소' }, { d: 2, md: '1/1', dow: '금', base: '조잔케이 료칸' }, { d: 3, md: '1/2', dow: '토', base: '스스키노 숙소' }, { d: 4, md: '1/3', dow: '일', base: '스스키노 숙소' }, { d: 5, md: '1/4', dow: '월', base: '스스키노 숙소' }, { d: 6, md: '1/5', dow: '화', base: '귀국' }];
+const DAYS = [{ d: 1, md: '12/31', iso: '2026-12-31', dow: '목', base: '삿포로 시내 숙소' }, { d: 2, md: '1/1', iso: '2027-01-01', dow: '금', base: '조잔케이 료칸' }, { d: 3, md: '1/2', iso: '2027-01-02', dow: '토', base: '스스키노 숙소' }, { d: 4, md: '1/3', iso: '2027-01-03', dow: '일', base: '스스키노 숙소' }, { d: 5, md: '1/4', iso: '2027-01-04', dow: '월', base: '스스키노 숙소' }, { d: 6, md: '1/5', iso: '2027-01-05', dow: '화', base: '귀국' }];
 const TYPES = { 이동: 'move', 관광: 'see', 식사: 'eat', 온천: 'onsen', 숙소: 'stay', 쇼핑: 'shop' };
 const TABLE = { items: 'items', bookings: 'bookings', packing: 'packing_items' };
 const BUCKET = 'photos';
@@ -88,6 +89,26 @@ async function signUrls() {
 }
 const thumb = p => { const s = src(p); return `<button class="th" data-act="photo" data-a="${esc(p.a)}" aria-label="사진 보기">${s ? `<img src="${esc(s)}" alt="${esc(p.cap || '여행 사진')}" loading="lazy">` : ''}</button>` };
 
+
+/* 삿포로 날씨 배너 */
+let wxBusy = false;
+function rWeather() {
+  const el = $('#wx'); if (!el) return;
+  const W = S.wx, D = DAYS[S.day - 1];
+  const rep = W && W.rep ? new Date(W.rep).toLocaleString('ko-KR', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const tile = x => { const w = W && W.days[x.iso]; return `<button class="wxd${x.d === S.day ? ' on' : ''}" data-act="day" data-d="${x.d}" aria-pressed="${x.d === S.day}" aria-label="${x.md} 날씨"><small>${x.md}</small><i aria-hidden="true">${w ? esc(w.icon) : '–'}</i><span class="t">${w && w.max != null ? `<b>${w.max}°</b>` : ''}${w && w.min != null ? `<em>${w.min}°</em>` : ''}</span><small>${w && w.pop != null ? '☂ ' + w.pop + '%' : '&nbsp;'}</small></button>` };
+  const sel = W && W.days[D.iso];
+  const note = !W ? (S.wxErr ? '날씨를 불러오지 못했어요.' : '날씨를 불러오는 중…')
+    : sel ? `${D.md}(${D.dow}) ${esc(sel.label)}${sel.max != null ? ` · 최고 ${sel.max}° / 최저 ${sel.min}°` : ''}${sel.pop != null ? ` · 강수 ${sel.pop}%` : ''}${sel.src === 'om' ? ' · 장기예보(참고)' : sel.rel ? ` · 신뢰도 ${esc(sel.rel)}` : ''}`
+    : `${D.md}(${D.dow}) 예보는 아직 발표 전이에요.`;
+  el.innerHTML = `<div class="wxh"><b>삿포로 날씨</b><span>${rep ? '일본 기상청 ' + esc(rep) + ' 발표' : ''}</span><a href="${YAHOO_URL}" target="_blank" rel="noopener">Yahoo!天気 ↗</a></div><div class="wxg">${DAYS.map(tile).join('')}</div><p class="wxn">${note}</p>`;
+}
+async function refreshWeather(force) {
+  if (wxBusy) return; wxBusy = true;
+  try { S.wx = await loadWeather(force); S.wxErr = false } catch (e) { if (!S.wx) S.wxErr = true }
+  wxBusy = false; rWeather();
+}
+
 /* 일정 */
 function rowItem(i, ps) {
   const map = okUrl(i.mapUrl) || (i.place ? gm(i.place) : ''); const rs = { 완료: 'ok', 필요: 'need', 불필요: 'no' }[i.reserve];
@@ -101,6 +122,7 @@ function rowItem(i, ps) {
  </div></article>`
 }
 function rSchedule() {
+  rWeather();
   $('#strip').innerHTML = DAYS.map(x => `<button class="tk${x.d === S.day ? ' on' : ''}" data-act="day" data-d="${x.d}" aria-pressed="${x.d === S.day}"><b>DAY ${x.d}</b><span>${x.md} ${x.dow}</span><i>${esc(x.base)}</i></button>`).join('');
   const D = DAYS[S.day - 1]; const list = S.items.filter(i => +i.day === S.day).sort(byOrder); const ph = allPhotos();
   $('#dayhead').innerHTML = `<h2>${D.md} (${D.dow})</h2><p>${esc(D.base)}</p>${S.owner ? '<button class="btn sm" data-act="new" data-col="items">+ 일정 추가</button>' : ''}`;
@@ -284,7 +306,8 @@ document.addEventListener('error', e => { const i = e.target; if (i && i.tagName
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet() });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet() });
 addEventListener('hashchange', () => showTab(location.hash.slice(1)));
-showTab(location.hash.slice(1)); render();
+showTab(location.hash.slice(1)); render(); refreshWeather();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshWeather() });
 
 /* 시작: 익명 로그인 → 초대 토큰 확인 → 데이터 */
 function gate(title, msg, form) {
