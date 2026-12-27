@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { loadWeather, YAHOO_URL } from './weather.js';
+import { loadWeather, cachedWeather, YAHOO_URL } from './weather.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL;
 const SB_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -103,9 +103,10 @@ function rWeather() {
     : `${D.md}(${D.dow}) 예보는 아직 발표 전이에요. 기상청 주간예보는 7일 앞까지 나와요.`;
   el.innerHTML = `<div class="wxh"><b>삿포로 날씨</b><span>${rep ? '일본 기상청 ' + esc(rep) + ' 발표' : ''}</span><a href="${YAHOO_URL}" target="_blank" rel="noopener">Yahoo!天気 ↗</a></div><div class="wxg">${DAYS.map(tile).join('')}</div><p class="wxn">${note}</p>`;
 }
-async function refreshWeather(force) {
-  if (wxBusy) return; wxBusy = true;
-  try { S.wx = await loadWeather(force); S.wxErr = false } catch (e) { if (!S.wx) S.wxErr = true }
+async function refreshWeather(minAge = 0) {
+  if (!S.wx) S.wx = cachedWeather(); // 저장된 예보로 먼저 채우고
+  if (wxBusy) return; wxBusy = true; rWeather();
+  try { S.wx = await loadWeather(minAge); S.wxErr = false } catch (e) { if (!S.wx) S.wxErr = true }
   wxBusy = false; rWeather();
 }
 
@@ -307,7 +308,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet() });
 addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 showTab(location.hash.slice(1)); render(); refreshWeather();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshWeather() });
+// 사이트를 열 때마다 최신 예보를 받고, 앱으로 돌아오거나 켜 둔 동안에는 10분마다 확인
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshWeather(10 * 60e3) });
+setInterval(() => { if (document.visibilityState === 'visible') refreshWeather(10 * 60e3) }, 10 * 60e3);
 
 /* 시작: 익명 로그인 → 초대 토큰 확인 → 데이터 */
 function gate(title, msg, form) {

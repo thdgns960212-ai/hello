@@ -4,7 +4,6 @@
 const JMA_URL = 'https://www.jma.go.jp/bosai/forecast/data/forecast/016000.json'; // 石狩・空知・後志地方 / 札幌
 export const YAHOO_URL = 'https://weather.yahoo.co.jp/weather/jp/1b/1400.html';
 const CACHE_KEY = 'sp-wx-v2';
-const TTL = 30 * 60e3;
 
 // 기상청 날씨 코드 → 일본어 표기
 const TELOP = {
@@ -59,8 +58,14 @@ async function fetchAll() {
   return out;
 }
 
-export async function loadWeather(force) {
-  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (!force && c && Date.now() - c.at < TTL) return c } catch (e) { }
+// 저장해 둔 마지막 예보(화면을 바로 채우는 용도)
+export function cachedWeather() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') } catch (e) { return null }
+}
+// 기상청에서 최신 예보를 받아 저장. minAge(ms)보다 최근에 받았으면 건너뜀
+export async function loadWeather(minAge = 0) {
+  const c = cachedWeather();
+  if (minAge && c && Date.now() - c.at < minAge) return c;
   const d = await fetchAll();
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(d)) } catch (e) { }
   return d;
