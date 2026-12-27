@@ -1,10 +1,9 @@
 // 삿포로 날씨 배너
 // 1순위: 기상청(JMA) 공식 주간예보 — 일본 날씨 앱(Yahoo!天気 등)의 기본 출처
-// 2순위: 주간예보 범위 밖 날짜는 Open-Meteo 장기예보로 채움(참고용)
+// 주간예보는 7일치라 여행 후반 날짜는 발표되는 대로 채워짐
 const JMA_URL = 'https://www.jma.go.jp/bosai/forecast/data/forecast/016000.json'; // 石狩・空知・後志地方 / 札幌
-const OM_URL = 'https://api.open-meteo.com/v1/forecast?latitude=43.0618&longitude=141.3545&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=16';
 export const YAHOO_URL = 'https://weather.yahoo.co.jp/weather/jp/1b/1400.html';
-const CACHE_KEY = 'sp-wx-v1';
+const CACHE_KEY = 'sp-wx-v2';
 const TTL = 30 * 60e3;
 
 // 기상청 날씨 코드 → 일본어 표기
@@ -34,27 +33,13 @@ function jmaLabel(code) {
   const kinds = [...new Set([...jp].filter(c => ICON[c]))].slice(0, 2);
   return { label: ko.replace(/\s+/g, ' ').trim(), icon: kinds.map(c => ICON[c]).join('') || '·' };
 }
-function wmoLabel(c) {
-  if (c === 0) return { label: '맑음', icon: '☀️' };
-  if (c <= 2) return { label: '구름 조금', icon: '🌤️' };
-  if (c === 3) return { label: '흐림', icon: '☁️' };
-  if (c <= 48) return { label: '안개', icon: '🌫️' };
-  if (c <= 67) return { label: '비', icon: '🌧️' };
-  if (c <= 77) return { label: '눈', icon: '❄️' };
-  if (c <= 82) return { label: '소나기', icon: '🌦️' };
-  if (c <= 86) return { label: '소낙눈', icon: '🌨️' };
-  return { label: '뇌우', icon: '⛈️' };
-}
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : Math.round(+v);
 
 async function fetchAll() {
   const out = { days: {}, rep: null, at: Date.now() };
-  const [jma, om] = await Promise.allSettled([fetch(JMA_URL).then(r => r.ok ? r.json() : Promise.reject(r.status)), fetch(OM_URL).then(r => r.ok ? r.json() : Promise.reject(r.status))]);
-  if (om.status === 'fulfilled' && om.value.daily) {
-    const d = om.value.daily;
-    d.time.forEach((t, i) => { out.days[t] = { ...wmoLabel(d.weather_code[i]), max: num(d.temperature_2m_max[i]), min: num(d.temperature_2m_min[i]), pop: num(d.precipitation_probability_max[i]), src: 'om' } });
-  }
-  if (jma.status === 'fulfilled') {
+  const r = await fetch(JMA_URL); if (!r.ok) throw new Error('jma ' + r.status);
+  const jma = { value: await r.json() };
+  {
     const w = jma.value[1]; out.rep = w.reportDatetime;
     const ts0 = w.timeSeries[0], area = ts0.areas[0], temps = (w.timeSeries[1].areas.find(a => a.area.name === '札幌') || w.timeSeries[1].areas[0]);
     ts0.timeDefines.forEach((t, i) => {

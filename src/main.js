@@ -95,12 +95,12 @@ let wxBusy = false;
 function rWeather() {
   const el = $('#wx'); if (!el) return;
   const W = S.wx, D = DAYS[S.day - 1];
-  const rep = W && W.rep ? new Date(W.rep).toLocaleString('ko-KR', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-  const tile = x => { const w = W && W.days[x.iso]; return `<button class="wxd${x.d === S.day ? ' on' : ''}" data-act="day" data-d="${x.d}" aria-pressed="${x.d === S.day}" aria-label="${x.md} 날씨"><small>${x.md}</small><i aria-hidden="true">${w ? esc(w.icon) : '–'}</i><span class="t">${w && w.max != null ? `<b>${w.max}°</b>` : ''}${w && w.min != null ? `<em>${w.min}°</em>` : ''}</span><small>${w && w.pop != null ? '☂ ' + w.pop + '%' : '&nbsp;'}</small></button>` };
+  const rep = W && W.rep ? W.rep.slice(5, 7).replace(/^0/, '') + '/' + W.rep.slice(8, 10).replace(/^0/, '') + ' ' + W.rep.slice(11, 16) : '';
+  const tile = x => { const w = W && W.days[x.iso]; return `<button class="wxd${x.d === S.day ? ' on' : ''}" data-act="day" data-d="${x.d}" aria-pressed="${x.d === S.day}" aria-label="${x.md} 날씨"><small>${x.md}</small><i aria-hidden="true">${w ? esc(w.icon) : '–'}</i><span class="t">${w && w.max != null ? `<b>${w.max}°</b>` : ''}${w && w.min != null ? `<em>/${w.min}°</em>` : ''}</span><small>${w && w.pop != null ? '☂ ' + w.pop + '%' : '&nbsp;'}</small></button>` };
   const sel = W && W.days[D.iso];
   const note = !W ? (S.wxErr ? '날씨를 불러오지 못했어요.' : '날씨를 불러오는 중…')
-    : sel ? `${D.md}(${D.dow}) ${esc(sel.label)}${sel.max != null ? ` · 최고 ${sel.max}° / 최저 ${sel.min}°` : ''}${sel.pop != null ? ` · 강수 ${sel.pop}%` : ''}${sel.src === 'om' ? ' · 장기예보(참고)' : sel.rel ? ` · 신뢰도 ${esc(sel.rel)}` : ''}`
-    : `${D.md}(${D.dow}) 예보는 아직 발표 전이에요.`;
+    : sel ? `${D.md}(${D.dow}) ${esc(sel.label)}${sel.max != null ? ` · 최고 ${sel.max}° / 최저 ${sel.min}°` : ''}${sel.pop != null ? ` · 강수 ${sel.pop}%` : ''}${sel.rel ? ` · 신뢰도 ${esc(sel.rel)}` : ''}`
+    : `${D.md}(${D.dow}) 예보는 아직 발표 전이에요. 기상청 주간예보는 7일 앞까지 나와요.`;
   el.innerHTML = `<div class="wxh"><b>삿포로 날씨</b><span>${rep ? '일본 기상청 ' + esc(rep) + ' 발표' : ''}</span><a href="${YAHOO_URL}" target="_blank" rel="noopener">Yahoo!天気 ↗</a></div><div class="wxg">${DAYS.map(tile).join('')}</div><p class="wxn">${note}</p>`;
 }
 async function refreshWeather(force) {
