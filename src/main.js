@@ -7,7 +7,7 @@ const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY, { auth: { persistSess
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DAYS = [{ d: 1, md: '12/31', iso: '2026-12-31', dow: '목', base: '삿포로 시내 숙소' }, { d: 2, md: '1/1', iso: '2027-01-01', dow: '금', base: '조잔케이 료칸' }, { d: 3, md: '1/2', iso: '2027-01-02', dow: '토', base: '스스키노 숙소' }, { d: 4, md: '1/3', iso: '2027-01-03', dow: '일', base: '스스키노 숙소' }, { d: 5, md: '1/4', iso: '2027-01-04', dow: '월', base: '스스키노 숙소' }, { d: 6, md: '1/5', iso: '2027-01-05', dow: '화', base: '귀국' }];
+const DAYS = [{ d: 1, md: '12/31', iso: '2026-12-31', dow: '목', base: '테아텔 삿포로' }, { d: 2, md: '1/1', iso: '2027-01-01', dow: '금', base: '호텔 시카노유' }, { d: 3, md: '1/2', iso: '2027-01-02', dow: '토', base: '스마일호텔' }, { d: 4, md: '1/3', iso: '2027-01-03', dow: '일', base: '스마일호텔' }, { d: 5, md: '1/4', iso: '2027-01-04', dow: '월', base: '스마일호텔' }, { d: 6, md: '1/5', iso: '2027-01-05', dow: '화', base: '귀국' }];
 const TYPES = { 이동: 'move', 관광: 'see', 식사: 'eat', 온천: 'onsen', 숙소: 'stay', 쇼핑: 'shop' };
 const TABLE = { items: 'items', bookings: 'bookings', packing: 'packing_items' };
 const BUCKET = 'photos';
